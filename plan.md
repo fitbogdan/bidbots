@@ -88,7 +88,24 @@ The server (organiser thread) will then process the entries and save the one wit
 AWARD <auction_id> <xi,yi>
 
 
-When the robot gets award it goes ahead and computes the path, and re
+When the robot gets award it goes ahead and computes the path.
+
+The robot will keep contact with the server by sending it:
+
+HEARTBEAT <batterry_level> <position>
+
+But it shall also reserve its path in space time:
+
+RESERVE <nr_of_cells_reserved>
+<x1,y1,t1>
+<x2,y2,t2>
+<x3,y3,t3>
+.........
+<x4,y4,t4>
+
+(TODO: Keep reading the research paper to see the sliding window approach)
+(Need to see how robots compute their paths, while taking into considerations the other blocked paths)
+
 
 
 
