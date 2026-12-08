@@ -1,14 +1,54 @@
 #include <netinet/in.h>
 #include <errno.h>
 #include <unistd.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
+
+
+struct connection{
+    int fd;
+    struct sockaddr_in from;
+    pthread_t tid;
+};
+
+
+static void *treat(void* arg){
+    struct connection * conn = arg;
+
+    // printf("[sv] Client is now handled by thread: %lu\n", conn->tid);
+    // printf("[debug] Connection info: %d\n", conn->fd);
+
+    while(1){
+
+        char msg[256];
+        memset(msg, 0, sizeof(msg));
+        int client = conn->fd;
+        ssize_t n = read(client, &msg, sizeof(msg)-1);
+
+
+        if(n < 0){
+            printf("[sv] Error on read:\n");
+            perror("");
+            // return (void *) errno;
+            break;
+        }
+
+        if(n == 0){
+            printf("[sv] Client disconnected\n");
+            break;
+        }
+        
+        msg[n] = '\0';
+        printf("[sv] Got message: %s", msg);
+    }
+}
 
 
 int main(int argc, char* argv){
 
     struct sockaddr_in server;
-    struct sockaddr_in from;
 
     int sd;
     const int PORT = 5000;
@@ -25,7 +65,6 @@ int main(int argc, char* argv){
     }
 
     memset(&server, 0, sizeof(server));
-    memset(&from, 0, sizeof(from));
 
     server.sin_family = AF_INET;
 
@@ -43,45 +82,39 @@ int main(int argc, char* argv){
         return errno;
     }
 
-
+    
     while(1){
-        printf("Got in while\n");
-        int client = 0;
-        struct sockaddr_in from;
-        int len = sizeof(from);
+        // printf("Got in while\n");
+        
+        struct connection *c = malloc(sizeof *c);
+        c->fd = 0;
+        memset(&c->from, 0, sizeof c->from);
 
-        if((client = accept(sd, (struct sockaddr *) &from, &len)) == -1){
+
+        int len = sizeof(c->from);
+        c->fd = accept(sd, (struct sockaddr *) &c->from, &len);
+        if(c->fd == -1){
             perror("[sv] Error on accept");
             return errno;
         }
+        
+        // printf("[debug] Accepted connection on fd = %d\n", c->fd);
 
-        printf("[sv] Accepted connection");
-        fflush(stdout);
 
-        while(1){
-            
+        printf("[sv] Accepted connection\n");
 
-            
 
-            char msg[256];
-            memset(msg, 0, sizeof(msg));
-            fflush(stdout);
-            ssize_t n = read(client, &msg, sizeof(msg)-1);
-            
-            if(n < 0){
-                perror("");
-                return errno;
-            }
-            
-            
-            if(n == 0){
-                printf("[sv] Client disconnected\n");
-                break;
-            }
-            
-            msg[n] = '\0';
-            printf("[sv] Got message: %s", msg);
+        int err = pthread_create(&c->tid, NULL, treat, c);
+        if(err != 0){
+            fprintf(stderr, "[sv] Error on creating thread: %s\n", strerror(err));
+            close(c->fd);
+            free(c);
+            continue;
         }
+
+        pthread_detach(c->tid);
+
+        // Move to treat function:
     }
 
 
