@@ -270,6 +270,9 @@ static void *treat(void* arg){
 
                     conn->role = VISUAL;
                 }
+                else if(is_command(out, "hello")){
+                    reply(client, "ERR BAD_ARGS");
+                }
                 else{
                     reply(client, "ERR NO_HELLO");
                 }
@@ -300,7 +303,11 @@ int main(int argc, char* argv[]){
     struct sockaddr_in server;
 
     int sd;
-    const int PORT = 5000;
+    int PORT = 1069;
+
+    if(argc == 2){
+	PORT = atoi(argv[1]);
+    }
 
     // Writing to a socket the client already closed raises SIGPIPE, which
     // would kill the whole server. Ignore it; write() returns -1/EPIPE instead.
