@@ -23,3 +23,16 @@ int read_line(int client, char* out, char* buf, ssize_t *len){
 
     // printf("[sv] Remaining buffer: %.*s\n", (int)*len, buf);
 }
+
+int write_all(int client, char* buf, ssize_t len){
+    ssize_t wrote = 0;
+    while(wrote < len){
+        int n = write(client, buf + wrote, len-wrote);
+
+        if(n <= 0) return -1;
+
+        wrote+=n;
+    }
+
+    return 0;
+}
