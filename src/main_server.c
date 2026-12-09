@@ -18,6 +18,16 @@ struct connection{
     enum role role;
 };
 
+static int next_order_id = 0;
+
+static pthread_mutex_t order_lock = PTHREAD_MUTEX_INITIALIZER;
+
+
+// PLACEHOLDER for database or faster, dynamic datatype like a hash map
+static char* products[] = {"surfboard", "laptop", "phone"};
+static int nr_products = 3;
+
+
 void lower_string(char* string){
     int n = strlen(string);
     for(int i = 0; i < n; i++){
@@ -48,10 +58,10 @@ void handle_robot(int fd, char* cmd){
         //heartbeat <battery> <x,y>
         int battery, x, y;
         if(sscanf(cmd, "heartbeat %d %d,%d", &battery, &x, &y) != 3 || battery < 0 || battery > 100){
-            reply(fd, "BAD ARGS");
+            reply(fd, "ERR BAD_ARGS");
             return;
         }
-        snprintf(msg, sizeof msg, "OK HEARTBEAT %d %d %d", battery, x, y);
+        snprintf(msg, sizeof msg, "OK HEARTBEAT %d %d,%d", battery, x, y);
         reply(fd, msg);
     }
     else if(is_command(cmd, "bid")){
@@ -121,11 +131,71 @@ void handle_robot(int fd, char* cmd){
         reply(fd, msg);
     }
     else{
-        snprintf(msg, sizeof msg, "ERR WRONG PARAMS: %s", cmd);
-        reply(fd, msg);
+        reply(fd, "ERR UNKNOWN_COMMAND");
     }
 
 }
+
+void handle_order(int fd, char* cmd){
+    char msg[256];
+
+    if(is_command(cmd, "place")){
+        // place <product_name> <destination_x, destination_y>
+        char product[64];
+        int dest_x, dest_y;
+
+        if(sscanf(cmd, "place %63s %d,%d", product, &dest_x, &dest_y) != 3){
+            reply(fd, "ERR BAD_ARGS");
+            return;
+        }
+
+        lower_string(product);
+
+        int found = 0;
+        for(int i = 0; i < nr_products; i++){
+            if(strcmp(products[i], product) == 0){
+                found = 1;
+                break;
+            }
+        }
+
+        if(found == 0){
+            reply(fd, "ERR PRODUCT_NOT_FOUND");
+            return;
+        }
+
+
+
+
+        int order_id = 0;
+        pthread_mutex_lock(&order_lock);
+        order_id = next_order_id;
+        next_order_id++;
+        pthread_mutex_unlock(&order_lock);
+
+
+        snprintf(msg, sizeof msg, "OK PLACE %d", order_id);
+
+        reply(fd, msg);
+
+    }
+    else{
+        reply(fd, "ERR UNKNOWN_COMMAND");
+    }
+}
+
+void handle_visual(int fd, char *line){
+    if(is_command(line, "subscribe")){
+        // SUBSCRIBE
+        reply(fd, "OK SUBSCRIBE");
+
+        //Server will keep updating it with information about the robots
+    }
+    else{
+        reply(fd, "ERR UNKNOWN_COMMAND");
+    }
+}
+
 
 // Functio with which the thread treats the incoming messages
 static void *treat(void* arg){
@@ -201,14 +271,20 @@ static void *treat(void* arg){
                     conn->role = VISUAL;
                 }
                 else{
-                    reply(client, "ERR: Need to specify type: HELLO <type>");
+                    reply(client, "ERR NO_HELLO");
                 }
             }
             else{
                 if(conn->role == ROBOT){
                     handle_robot(client, out);
                 }
-
+                else if(conn->role == ORDER){
+                    handle_order(client, out);
+                }
+                else if(conn->role == VISUAL){
+                    handle_visual(client, out);
+                }
+                // There are no other roles
             } 
         }
     }
@@ -265,14 +341,16 @@ int main(int argc, char* argv[]){
         
         struct connection *c = malloc(sizeof *c);
         c->fd = 0;
+        c->role = NONE;
         memset(&c->from, 0, sizeof c->from);
 
 
-        int len = sizeof(c->from);
+        socklen_t len = sizeof(c->from);
         c->fd = accept(sd, (struct sockaddr *) &c->from, &len);
         if(c->fd == -1){
             perror("[sv] Error on accept");
-            return errno;
+            free(c);
+            continue;
         }
         
         // char buf[256] = "asdhkajhsdkajhsajsdhhagdshjagdjhsga";

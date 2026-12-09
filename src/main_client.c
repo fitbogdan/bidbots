@@ -53,7 +53,7 @@ int main(int argc, char* argv[]){
         }
         msg[len_msg] =  '\0';
 
-        if(write(sd, &msg, len_msg) != len_msg){
+        if(write(sd, msg, len_msg) != len_msg){
             perror("[cl] Write");
             return errno;
         }
@@ -77,6 +77,11 @@ int main(int argc, char* argv[]){
             while(read_line(sd,out,buf,&len)){
                 printf("< %s\n", out);
                 got = 1;
+
+                if(strcmp(out, "OK QUITTING") == 0){
+                    close(sd);
+                    return 0;
+                }
             }
         }
 
