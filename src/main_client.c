@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <arpa/inet.h>
-
+#include "netio.h"
 
 int main(int argc, char* argv[]){
 
@@ -38,27 +38,49 @@ int main(int argc, char* argv[]){
         perror("Error:") ;
         return errno;
     }
+
+    char buf[1024];
+    ssize_t len = 0;
+
     while(1){
-
-        printf("[cl] Send your message!\n");
-        
+            
         char msg[256];
-        int len = read(0, msg, sizeof(msg));
+        int len_msg = read(0, msg, sizeof(msg) - 1);
 
-        if(len <= 0){
+        if(len_msg <= 0){
             perror("");
             return errno;
         }
-        msg[len] =  '\0';
-        // printf("%d\n", len);
-        // strcpy(msg+len, "Hey\n");
+        msg[len_msg] =  '\0';
 
-        // printf("[cl debug] Your message: %s\n", msg);
-    
-        if(write(sd, &msg, len) != len){
-            perror("");
+        if(write(sd, &msg, len_msg) != len_msg){
+            perror("[cl] Write");
             return errno;
         }
+
+        char out[1024];
+        int got = 0;
+        while(!got){
+            if(len == sizeof buf){
+                printf("[cl] Server line too long\n");
+                return 1;
+            }
+
+            ssize_t n = read(sd, buf+len, sizeof buf-len);
+            if(n <= 0){
+                printf("[cl] Server closed connection\n");
+                return 0;
+            }
+
+            len+=n;
+
+            while(read_line(sd,out,buf,&len)){
+                printf("< %s\n", out);
+                got = 1;
+            }
+        }
+
+
     }
     
     return 0;

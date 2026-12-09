@@ -5,7 +5,9 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
-
+#include <ctype.h>
+#include <signal.h>
+#include "netio.h"
 
 struct connection{
     int fd;
@@ -13,94 +15,100 @@ struct connection{
     pthread_t tid;
 };
 
-// Reads data until the \n
-// int read_line(int fd, char *buf, ssize_t len){
 
-//     int cnt = read(fd, &buf, len);
+void lower_string(char* string){
+    int n = strlen(string);
+    for(int i = 0; i < n; i++){
+        string[i] = tolower(string[i]);
+    }
+}
 
-//     if(cnt < 0){
-//         perror("Error on read_line:");
-//         return errno;
-//     }
-
-//     if(cnt == 0){
-//         printf("Client disconnected\n");
-//         return 0;
-//     }
-
-//     int i = 0;
-//     for(i = 0; i < cnt; i++){
-//         if(buf[i] == '\n'){
-//             break;
-//         }
-//     }
-    
-// }
-
-
+// Functio with which the thread treats the incoming messages
 static void *treat(void* arg){
     struct connection * conn = arg;
 
     // printf("[sv] Client is now handled by thread: %lu\n", conn->tid);
     // printf("[debug] Connection info: %d\n", conn->fd);
 
-
+    //Buffer we read data into
     char buf[1024];
+
+    //Lenght of what is in the buffer
     ssize_t len = 0;
 
     while(1){
-
         int client = conn->fd;
-        
+
+        char out[1024];
+
+        if(len == sizeof buf){
+            printf("[sv] Line too long, dropping client\n");
+            break;
+        }
+
         ssize_t n = read(client, buf+len, sizeof buf - len);
-        
-        
+
         if(n < 0){
             printf("[sv] Error on read:\n");
             perror("");
             // return (void *) errno;
             break;
         }
-        
         if(n == 0){
             printf("[sv] Client disconnected\n");
             break;
         }
-        
+
         len+=n;
-        
-        // char msg[512];
-        // memset(msg, 0, sizeof(msg));
 
-        char *n1;
-        while(( n1 = memchr(buf,'\n',len) ) != NULL){
+        while (read_line(client,out,buf,&len)){
+            lower_string(out);
 
-            *n1 = '\0';
+            if(strcmp(out, "hello robot") == 0){
+                //Robot client not user facing
+                printf("[sv] Detected Robot Client\n");
 
-            printf("[sv] Got message: %s\n", buf);
+                char* msg = "OK\n";
+                write(client, msg, strlen(msg));
+            }
 
-            ssize_t used = (n1-buf)+1;
+            else if(strcmp(out, "hello order") == 0){
+                printf("[sv] Detected Order Client\n");
+                
+                char* msg = "Welcome, in order to check what commands you can run, send \'?\'\n";
+                write(client, msg, strlen(msg));
+            }
+            else if(strcmp(out, "hello visual") == 0){
+                //Visual client is not user facing, no need to send anything.
+                printf("[sv] Detected Visual Client\n");
 
-            memmove(buf, buf+used, len-used);
-
-            len-=used;
-
+                char* msg = "OK\n";
+                write(client, msg, strlen(msg));
+            }
+            else{
+                char* msg = "Unknown initialise command, use: HELLO <robot|order|visual>\n";
+                write(client, msg, strlen(msg));
+            }
         }
 
-        // msg[i+1] = '\0';
-
-        
-        // msg[n] = '\0';
     }
+
+    close(conn->fd);
+    free(conn);
+    return NULL;
 }
 
 
-int main(int argc, char* argv){
+int main(int argc, char* argv[]){
 
     struct sockaddr_in server;
 
     int sd;
     const int PORT = 5000;
+
+    // Writing to a socket the client already closed raises SIGPIPE, which
+    // would kill the whole server. Ignore it; write() returns -1/EPIPE instead.
+    signal(SIGPIPE, SIG_IGN);
 
     if((sd = socket(AF_INET, SOCK_STREAM, 0) ) == -1 ){
         perror("[sv] Error on socket creation");
