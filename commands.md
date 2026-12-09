@@ -17,3 +17,11 @@ ssh bogdan-mihai.acalfoaie@10.100.0.30
 Then run executable with or without custom port
 
 
+# Wireshark:
+
+In wireshark if on VPN go on tun0,
+
+Filter by:
+tcp.port == <port used, default is 1069>
+
+right click a packet, follow, tcp stream
