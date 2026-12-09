@@ -49,8 +49,11 @@ int main(int argc, char* argv[]){
             perror("");
             return errno;
         }
+        msg[len] =  '\0';
+        // printf("%d\n", len);
+        // strcpy(msg+len, "Hey\n");
 
-
+        // printf("[cl debug] Your message: %s\n", msg);
     
         if(write(sd, &msg, len) != len){
             perror("");
